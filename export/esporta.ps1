@@ -7,7 +7,8 @@
   Parametri facoltativi: -Giorni 90  -Container mysql_9  -Db retail_analytics  -Utente retail
 
   Prerequisiti: Docker Desktop avviato e container mysql_9 in funzione.
-  La password viene chiesta a video: non e' salvata e non e' scritta in nessun file.
+  La password si legge dalla variabile d'ambiente KPI_DB_PASSWORD, se impostata
+  (export\imposta-password.ps1); altrimenti viene chiesta a video.
   Risultato: data\aggregati_negozio_giorno.tsv (ignorato da Git) e i totali di controllo a video.
   I dati sono sintetici e gli importi sono al netto di IVA.
 #>
@@ -35,11 +36,20 @@ if ($stato -ne "true") {
     throw "Il container $Container non e' in funzione. Avvia Docker Desktop e il container, poi riprova."
 }
 
-# 2) Password a video (resta solo nella variabile d'ambiente di questo processo)
-$sicura = Read-Host "Password dell'utente $Utente" -AsSecureString
-$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sicura)
-try { $env:MYSQL_PWD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
-finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+# 2) Password: dalla variabile KPI_DB_PASSWORD se esiste (vedi export\imposta-password.ps1),
+#    altrimenti chiesta a video. In entrambi i casi non viene scritta in nessun file del progetto.
+$password = $env:KPI_DB_PASSWORD
+if (-not $password) { $password = [Environment]::GetEnvironmentVariable("KPI_DB_PASSWORD", "User") }
+if ($password) {
+    Write-Host "Password letta dalla variabile KPI_DB_PASSWORD."
+    $env:MYSQL_PWD = $password
+} else {
+    $sicura = Read-Host "Password dell'utente $Utente" -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sicura)
+    try { $env:MYSQL_PWD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
+}
+$password = $null
 
 # 3) Esegue una query nel container e restituisce il testo prodotto (UTF-8)
 function Invoke-Mysql([string]$FileSql) {
