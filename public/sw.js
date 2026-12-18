@@ -1,9 +1,13 @@
-/* Service worker di KPI in tasca (scheletro della fase 0, ripreso da Svita il Legno).
+/* Service worker di KPI in tasca.
    - pagina (navigazione): prima la rete, in mancanza la copia salvata;
    - file statici dello stesso sito: prima la copia salvata, aggiornata in secondo piano;
-   - data/ (lo snapshot dei dati): NON intercettato in questa fase. La strategia
-     "prima la rete, copia salvata come ripiego" arriva con la fase 3. */
-const CACHE = 'kpi-in-tasca-v1';
+   - data/ (lo snapshot dei dati): non intercettato. Lo gestisce la pagina (src/lib/dati.ts), con
+     "prima la rete, copia salvata come ripiego" e una cache separata, che qui non viene mai cancellata.
+   VERSIONE viene sostituita dalla build con un codice che cambia quando cambia l'applicazione:
+   così il browser riconosce un service worker nuovo solo se c'è davvero una versione nuova. */
+const VERSIONE = '__VERSIONE__';
+const PREFISSO = 'kpi-in-tasca-';
+const CACHE = PREFISSO + VERSIONE;
 const SHELL = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 // All'installazione si salvano anche i file generati dalla build (JavaScript e CSS con nome a codice),
@@ -17,13 +21,21 @@ async function precache() {
   await c.addAll([...new Set(urls)]);
 }
 
+// Nessun skipWaiting automatico: una versione nuova aspetta il consenso dato dalla pagina.
 self.addEventListener('install', (e) => {
-  e.waitUntil(precache().then(() => self.skipWaiting()));
+  e.waitUntil(precache());
 });
 
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.tipo === 'ATTIVA') self.skipWaiting();
+});
+
+// Si cancellano solo le cache dell'applicazione di versioni precedenti, mai quella dei dati.
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFISSO) && k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
 

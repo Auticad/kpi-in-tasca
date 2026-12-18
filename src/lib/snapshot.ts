@@ -71,10 +71,3 @@ export function validaSnapshot(dati: unknown): Snapshot {
   }
   return s;
 }
-
-/** Scarica lo snapshot dal sito. In fase 3 la copia salvata farà da ripiego quando manca la rete. */
-export async function caricaSnapshot(url: string): Promise<Snapshot> {
-  const risposta = await fetch(url, { cache: 'no-cache' });
-  if (!risposta.ok) throw new Error(`Dati non disponibili (HTTP ${risposta.status})`);
-  return validaSnapshot(await risposta.json());
-}

@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Andamento } from './components/Andamento';
 import { Kpi } from './components/Kpi';
 import { COLORE, PerNegozio, TabellaNegozi } from './components/PerNegozio';
 import { fmtData, fmtDataOra, fmtDec2, fmtEuro, fmtEuro2 } from './lib/formato';
 import { kpiDa, perNegozio, periodi, serieGiornaliera, somma, variazione, type Ampiezza, type FiltroCanale } from './lib/kpi';
-import { caricaSnapshot, dataDelGiorno, type Snapshot } from './lib/snapshot';
+import { applicaNuovaVersione, suNuovaVersione } from './lib/aggiornamento';
+import { NessunDato, ottieniSnapshot, type Provenienza } from './lib/dati';
+import { freschezza } from './lib/freschezza';
+import { dataDelGiorno, type Snapshot } from './lib/snapshot';
 
 const URL_DATI = `${import.meta.env.BASE_URL}data/snapshot.json`;
 const AMPIEZZE: { valore: Ampiezza; etichetta: string }[] = [
@@ -13,17 +16,50 @@ const AMPIEZZE: { valore: Ampiezza; etichetta: string }[] = [
   { valore: null, etichetta: 'Tutto' }
 ];
 
-type Stato = { fase: 'carico' } | { fase: 'errore'; messaggio: string } | { fase: 'pronto'; snapshot: Snapshot };
+type Stato =
+  | { fase: 'carico' }
+  | { fase: 'errore'; primoAvvio: boolean; messaggio: string }
+  | { fase: 'pronto'; snapshot: Snapshot; provenienza: Provenienza };
+
+/** L'istante corrente, riletto ogni minuto e quando l'app torna in primo piano. */
+function useAdesso(): Date {
+  const [adesso, setAdesso] = useState(() => new Date());
+  useEffect(() => {
+    const aggiorna = () => setAdesso(new Date());
+    const timer = setInterval(aggiorna, 60_000);
+    document.addEventListener('visibilitychange', aggiorna);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', aggiorna); };
+  }, []);
+  return adesso;
+}
 
 export function App() {
   const [stato, setStato] = useState<Stato>({ fase: 'carico' });
-  useEffect(() => {
-    let attivo = true;
-    caricaSnapshot(URL_DATI)
-      .then((snapshot) => { if (attivo) setStato({ fase: 'pronto', snapshot }); })
-      .catch((e: unknown) => { if (attivo) setStato({ fase: 'errore', messaggio: e instanceof Error ? e.message : String(e) }); });
-    return () => { attivo = false; };
+  const [inCorso, setInCorso] = useState(false);
+  const [nuovaVersione, setNuovaVersione] = useState(false);
+
+  const carica = useCallback(async () => {
+    setInCorso(true);
+    try {
+      const esito = await ottieniSnapshot(URL_DATI);
+      setStato({ fase: 'pronto', ...esito });
+    } catch (e) {
+      // Se sullo schermo ci sono già dei dati, un tentativo fallito non li toglie.
+      setStato((prima) => prima.fase === 'pronto' ? { ...prima, provenienza: 'copia' } : {
+        fase: 'errore', primoAvvio: e instanceof NessunDato, messaggio: e instanceof NessunDato ? e.causa : String(e)
+      });
+    } finally {
+      setInCorso(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void carica();
+    const tornataLaRete = () => { void carica(); };
+    window.addEventListener('online', tornataLaRete);
+    return () => window.removeEventListener('online', tornataLaRete);
+  }, [carica]);
+  useEffect(() => suNuovaVersione(setNuovaVersione), []);
 
   return (
     <>
@@ -31,18 +67,77 @@ export function App() {
         <h1>KPI in tasca</h1>
         <div className="sottotitolo">Vendite per negozio · <span data-testid="avviso-sintetici">dati sintetici</span></div>
       </header>
+      {nuovaVersione && (
+        <div className="striscia nuova-versione" role="status" data-testid="nuova-versione">
+          <span>È disponibile una nuova versione dell'app.</span>
+          <button className="btn btn-sm btn-light" data-testid="applica-versione" onClick={applicaNuovaVersione}>Aggiorna</button>
+        </div>
+      )}
       <main className="contenuto">
         {stato.fase === 'carico' && <p className="messaggio" role="status">Carico i dati…</p>}
         {stato.fase === 'errore' && (
           <div className="messaggio" role="alert" data-testid="errore-dati">
-            <p><b>Non riesco a leggere i dati.</b></p>
-            <p>{stato.messaggio}</p>
-            <button className="btn btn-primary" onClick={() => window.location.reload()}>Riprova</button>
+            {stato.primoAvvio ? (
+              <>
+                <p><b>Nessun dato salvato su questo dispositivo.</b></p>
+                <p>Per vedere i dati senza rete, l'app deve averli scaricati almeno una volta. Collegati e riprova.</p>
+              </>
+            ) : (
+              <>
+                <p><b>Non riesco a leggere i dati.</b></p>
+                <p>{stato.messaggio}</p>
+              </>
+            )}
+            <button className="btn btn-primary" data-testid="riprova" disabled={inCorso} onClick={() => void carica()}>
+              {inCorso ? 'Carico…' : 'Riprova'}
+            </button>
           </div>
         )}
-        {stato.fase === 'pronto' && <Cruscotto s={stato.snapshot} />}
+        {stato.fase === 'pronto' && (
+          <>
+            <StatoDati s={stato.snapshot} provenienza={stato.provenienza} inCorso={inCorso} suAggiorna={() => void carica()} />
+            <Cruscotto s={stato.snapshot} />
+          </>
+        )}
       </main>
     </>
+  );
+}
+
+const ETICHETTE = {
+  aggiornati: { simbolo: '✓', testo: () => 'Dati aggiornati' },
+  'in-ritardo': { simbolo: '!', testo: () => 'Dati in ritardo di un giorno' },
+  vecchi: { simbolo: '✕', testo: (n: number) => `Dati vecchi: mancano ${n} giorni` }
+} as const;
+
+interface PropsStato { s: Snapshot; provenienza: Provenienza; inCorso: boolean; suAggiorna: () => void }
+
+/** Da dove arrivano i dati (rete o copia salvata) e quanto sono vecchi rispetto al ciclo delle 19:00. */
+function StatoDati({ s, provenienza, inCorso, suAggiorna }: PropsStato) {
+  const adesso = useAdesso();
+  const f = freschezza(s.ultimoGiorno, adesso);
+  const e = ETICHETTE[f.stato];
+  return (
+    <section className="stato-dati" aria-label="Stato dei dati">
+      {provenienza === 'copia' && (
+        <div className="striscia copia" role="status" data-testid="avviso-copia">
+          Senza rete: stai vedendo la copia salvata su questo dispositivo.
+        </div>
+      )}
+      <div className="riga-stato">
+        <span className={`pillola ${f.stato}`} data-testid="freschezza" data-stato={f.stato}>
+          <span aria-hidden="true">{e.simbolo}</span> {e.testo(f.giorniMancanti)}
+        </span>
+        <button className="btn btn-sm btn-outline-primary" data-testid="aggiorna-dati" disabled={inCorso} onClick={suAggiorna}>
+          {inCorso ? 'Carico…' : 'Aggiorna dati'}
+        </button>
+      </div>
+      <p className="dettaglio-stato" data-testid="stato-dati">
+        Dati fino al <b data-testid="ultimo-giorno">{fmtData(s.ultimoGiorno)}</b>
+        {f.stato !== 'aggiornati' && <> (attesi fino al <span data-testid="giorno-atteso">{fmtData(f.atteso)}</span>)</>}
+        {' '}· esportati il <span data-testid="generato-il">{fmtDataOra(s.generatoIl)}</span> · importi al netto di IVA
+      </p>
+    </section>
   );
 }
 
@@ -78,11 +173,6 @@ function Cruscotto({ s }: { s: Snapshot }) {
 
   return (
     <>
-      <p className="stato-dati" data-testid="stato-dati">
-        Dati fino al <b data-testid="ultimo-giorno">{fmtData(s.ultimoGiorno)}</b> · esportati il{' '}
-        <span data-testid="generato-il">{fmtDataOra(s.generatoIl)}</span> · importi al netto di IVA
-      </p>
-
       <div className="filtri">
         <div className="periodo">
           <label id="et-periodo">Periodo</label>
@@ -143,7 +233,9 @@ function Cruscotto({ s }: { s: Snapshot }) {
         <TabellaNegozi righe={v.classifica} />
       </section>
 
-      <p className="piede">Esercizio didattico: {s.nota}</p>
+      <p className="piede">
+        Esercizio didattico: {s.nota} La demo pubblica mostra un'esportazione fissa: l'avviso di dati vecchi è il comportamento atteso.
+      </p>
     </>
   );
 }

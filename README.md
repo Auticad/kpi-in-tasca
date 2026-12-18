@@ -1,24 +1,34 @@
 # KPI in tasca
 
-> **Esercizio didattico.** Dashboard vendite per negozio, installabile sul telefono come PWA.
-> I dati sono **sintetici** (generati dal progetto retail-analytics) e gli importi sono al netto di IVA:
-> i numeri non descrivono un'azienda reale. Il valore dell'esercizio sta nel percorso del dato,
-> nella gestione della copia locale e nelle verifiche, non nelle conclusioni di business.
+> **Esercizio didattico.** Dashboard vendite per negozio, installabile sul telefono come PWA e
+> consultabile senza rete. I dati sono **sintetici** (generati dal progetto retail-analytics) e gli
+> importi sono al netto di IVA: i numeri non descrivono un'azienda reale. Il valore dell'esercizio
+> sta nel percorso del dato, nella gestione della copia locale e nelle verifiche, non nelle
+> conclusioni di business.
 
-*Abstract (EN): a small offline-capable PWA sales dashboard built as a learning exercise. Synthetic data only.*
+*Abstract (EN): a small offline-capable PWA sales dashboard built as a learning exercise.
+Data pipeline with reconciliation, network-first data with a saved copy, data-freshness rule tied
+to the real load cycle, update prompt, automated offline tests. Synthetic data only.*
 
-## Stato
+**Demo:** https://auticad.github.io/kpi-in-tasca/
 
-| Fase | Contenuto | Stato |
-|---|---|---|
-| 0 | Scheletro PWA: Vite, React, TypeScript, manifest, service worker, icone | fatta |
-| 1 | Pipeline dei dati: esportazione, snapshot JSON, riconciliazione | fatta |
-| 2 | Dashboard: 3 KPI, 2 grafici, filtri | fatta |
-| 3 | Dati consultabili offline, età dei dati, avviso di nuova versione | da fare |
-| 4 | Test offline completi e prova su iPhone | da fare |
-| 5 | Documentazione finale | da fare |
+<p>
+  <img src="docs/stati-dei-dati.gif" alt="Tre stati: dati aggiornati, copia salvata senza rete, dati vecchi" width="260">
+  <img src="docs/nuova-versione.png" alt="Avviso di nuova versione" width="260">
+</p>
 
-Oggi, senza rete, la pagina si apre ma i dati non compaiono: arrivano con la fase 3.
+La demo pubblica mostra un'esportazione fissa: l'avviso «Dati vecchi» che vedrai è il
+comportamento atteso, non un errore.
+
+## Che cosa dimostra
+
+| Tema | Come |
+|---|---|
+| Percorso del dato | MySQL → file esportato → snapshot JSON → pagina, con gli stessi totali a ogni passaggio |
+| Dati senza rete | prima la rete, in mancanza la copia salvata; la pagina dichiara sempre da dove arrivano i dati |
+| Età dei dati | regola legata al ciclo reale di caricamento (ogni sera alle 19:00 arrivano le vendite del giorno prima) |
+| Aggiornamento dell'app | una versione nuova aspetta il consenso: avviso e pulsante «Aggiorna» |
+| Verifiche | test della pipeline, test dei KPI e prova nel browser con rete spenta e orologio fissato |
 
 ## Percorso del dato
 
@@ -27,18 +37,49 @@ MySQL (retail-analytics)  ->  export/esporta.ps1  ->  data/aggregati_negozio_gio
         ->  pipeline/genera_snapshot.py (DuckDB, Pydantic)  ->  public/data/snapshot.json  ->  PWA
 ```
 
-A ogni passaggio i totali (righe, scontrini, pezzi, vendite) vengono confrontati con quelli del
-database. Le vendite viaggiano in centesimi, come numeri interi, perché le somme fatte dal
-browser restino esatte.
+Riconciliazione dell'esportazione del 17/12/2026 (90 giorni, 13 negozi):
+
+| Misura | Database | File esportato | Snapshot | Pagina |
+|---|---|---|---|---|
+| Scontrini | 152.192 | 152.192 | 152.192 | usati nei KPI |
+| Pezzi | 328.841 | 328.841 | 328.841 | usati nei KPI |
+| Vendite | 8.493.110,25 | 8.493.110,25 | 849.311.025 centesimi | 8.493.110 € |
+
+Le vendite viaggiano in centesimi, come numeri interi, perché le somme fatte dal browser restino
+esatte. Lo snapshot contiene i propri totali di controllo: la pagina rifiuta un file le cui righe
+non sommano a quei totali.
+
+## KPI
+
+| KPI | Formula |
+|---|---|
+| Vendite | somma degli importi degli scontrini completati, al netto di IVA |
+| Scontrino medio | vendite / numero di scontrini |
+| UPT | pezzi / numero di scontrini |
+
+La variazione confronta il periodo scelto con il periodo precedente di pari durata.
+
+<img src="docs/dashboard.png" alt="La dashboard su telefono: KPI, andamento giornaliero, vendite per negozio" width="300">
+
+## Dati senza rete e età dei dati
+
+- **Applicazione** (pagina, JavaScript, CSS, icone): salvata dal service worker in una cache che
+  porta il codice della versione.
+- **Dati**: salvati dalla pagina in una cache separata, che gli aggiornamenti dell'app non
+  cancellano. Si salva solo uno snapshot valido. Se la rete non risponde entro 6 secondi si usa
+  la copia.
+- **Età dei dati**: prima delle 19:00 (ora di Roma) l'ultimo giorno atteso è l'altro ieri, dalle
+  19:00 è ieri. Zero giorni mancanti: «aggiornati»; uno: «in ritardo»; due o più: «vecchi».
+  La regola vale per il ciclo di questi dati, non è una soglia universale.
 
 ## Comandi
 
 ```
 npm install            # una volta
-npm run dev            # sviluppo, http://localhost:5174
-npm test               # test dei KPI (Vitest)
+npm run dev            # sviluppo, http://localhost:5174 (senza service worker)
+npm test               # test di KPI, età dei dati e caricamento (Vitest)
 npm run build:pages    # build per GitHub Pages (base /kpi-in-tasca/)
-python e2e/verifica.py # verifica nel browser della build (richiede playwright)
+python e2e/verifica.py # prova nel browser della build (richiede playwright)
 ```
 
 Aggiornare i dati (richiede il database di retail-analytics in funzione):
@@ -50,15 +91,37 @@ uv run genera_snapshot.py
 uv run pytest
 ```
 
-## KPI
+I test usano una copia congelata dell'esportazione (`tests/fixtures`): restano validi anche
+dopo aver rigenerato i dati pubblicati.
 
-| KPI | Formula |
-|---|---|
-| Vendite | somma degli importi degli scontrini completati, al netto di IVA |
-| Scontrino medio | vendite / numero di scontrini |
-| UPT | pezzi / numero di scontrini |
+## Verifiche
 
-La variazione confronta il periodo scelto con il periodo precedente di pari durata.
+| Livello | Che cosa controlla | Numero |
+|---|---|---|
+| Pipeline (pytest) | totali, periodo, righe duplicate o negative rifiutate, snapshot stabile | 9 test |
+| Logica (Vitest) | KPI, periodi, età dei dati, rete e copia salvata | 28 test |
+| Browser (Playwright, Chrome) | valori a schermo, filtri, 390 px, rete spenta, dati vecchi, primo avvio, aggiornamento | 47 controlli |
+
+## Limiti
+
+- Dati sintetici e molto omogenei tra i negozi: non se ne ricavano conclusioni di business.
+- Safari può cancellare i dati salvati di un sito non usato per settimane: in quel caso l'app
+  chiede di ricollegarsi una volta.
+- Nessuna notifica e nessuna sincronizzazione in background: i dati si aggiornano quando l'app
+  viene aperta o con «Aggiorna dati».
+- File dell'applicazione: circa 295 kB compressi (Tabler e Recharts per intero).
+
+## Struttura
+
+```
+src/lib/        snapshot, kpi, formato, freschezza, dati, aggiornamento
+src/components/ Kpi, Andamento, PerNegozio
+public/         manifest, service worker, icone, data/snapshot.json
+pipeline/       genera_snapshot.py e test
+export/         script e query di esportazione
+tests/          test Vitest e dati congelati
+e2e/            prova nel browser
+```
 
 ## Licenza
 

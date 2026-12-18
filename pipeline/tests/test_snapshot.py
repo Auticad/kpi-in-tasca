@@ -53,6 +53,12 @@ def test_json_compatto_stabile_e_sotto_100_kb(snapshot):
     assert riletto.totali == snapshot.totali
 
 
+def test_lo_snapshot_congelato_e_quello_prodotto_dalla_pipeline(snapshot):
+    # tests/fixtures/snapshot.json alimenta i test della pagina: deve restare allineato alla pipeline
+    congelato = (gs.RADICE / "tests" / "fixtures" / "snapshot.json").read_text(encoding="utf-8")
+    assert congelato == gs.serializza(snapshot)
+
+
 def test_il_file_pubblicato_e_valido():
     pubblicato = gs.RADICE / "public" / "data" / "snapshot.json"
     s = gs.Snapshot.model_validate(json.loads(pubblicato.read_text(encoding="utf-8")))

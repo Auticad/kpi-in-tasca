@@ -4,8 +4,8 @@ import { kpiDa, perNegozio, periodi, serieGiornaliera, somma, variazione } from 
 import { dataDelGiorno, giorniTra, validaSnapshot, type Snapshot } from '../src/lib/snapshot';
 import { fmtData, fmtDataOra, fmtEuro2, fmtPerc } from '../src/lib/formato';
 
-// Lo snapshot pubblicato: gli stessi dati che vede la PWA.
-const grezzo = JSON.parse(readFileSync(new URL('../public/data/snapshot.json', import.meta.url), 'utf-8'));
+// Snapshot congelato (esportazione del 17/12/2026): i valori attesi non cambiano quando si rigenerano i dati.
+const grezzo = JSON.parse(readFileSync(new URL('./fixtures/snapshot.json', import.meta.url), 'utf-8'));
 const s = validaSnapshot(grezzo);
 const tutto = periodi(s, null).corrente;
 
@@ -79,6 +79,12 @@ describe('variazione e formati', () => {
 });
 
 describe('validazione dello snapshot', () => {
+  it('lo snapshot pubblicato è valido, qualunque sia la data di esportazione', () => {
+    const pubblicato = validaSnapshot(JSON.parse(readFileSync(new URL('../public/data/snapshot.json', import.meta.url), 'utf-8')));
+    const t = somma(pubblicato, 'TUTTI', null, periodi(pubblicato, null).corrente);
+    expect(t.venditeCent).toBe(pubblicato.totali.venditeCent);
+    expect(pubblicato.origine).toBe('sintetico');
+  });
   it('rifiuta totali alterati', () => {
     const alterato = structuredClone(grezzo);
     alterato.totali.pezzi += 1;

@@ -1,19 +1,25 @@
-"""Verifica nel browser la build pubblicata (fasi 0-2).
+"""Verifica nel browser la build pubblicata (fasi 0-4).
 
 Uso:  npm run build:pages
       python e2e/verifica.py [cartella_immagini]
 
 Serve il contenuto di dist sotto /kpi-in-tasca/ (come GitHub Pages) e controlla con Chrome:
 scheletro PWA, valori dei KPI (ricalcolati qui dal file TSV congelato, in modo indipendente
-dal codice della pagina), filtri, grafici e resa a 390 px. Richiede: pip install playwright."""
+dal codice della pagina), filtri, grafici, resa a 390 px, dati senza rete, età dei dati,
+primo avvio senza rete e aggiornamento dell'app.
+Il sito di prova usa sempre lo snapshot congelato di tests/fixtures e un orologio fissato:
+l'esito non dipende dai dati pubblicati né dal giorno in cui si lancia.
+Richiede: pip install playwright."""
 import csv
 import functools
+import re
 import http.server
 import os
 import shutil
 import sys
 import tempfile
 import threading
+from datetime import datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 
@@ -57,6 +63,7 @@ ult7 = set(giorni[-7:])
 # --- sito di prova -----------------------------------------------------------------------------
 sito = Path(tempfile.mkdtemp())
 shutil.copytree(RADICE / "dist", sito / "kpi-in-tasca")
+shutil.copy(RADICE / "tests/fixtures/snapshot.json", sito / "kpi-in-tasca/data/snapshot.json")
 
 
 class Muto(http.server.SimpleHTTPRequestHandler):
@@ -85,10 +92,16 @@ def kpi(pg):
     return {k: testo(pg, f"kpi-{k}-valore") for k in ("vendite", "scontrino", "upt")}
 
 
-def foto(pg, nome):
+def foto(pg, nome, intera=True):
     if IMMAGINI:
         IMMAGINI.mkdir(parents=True, exist_ok=True)
-        pg.screenshot(path=str(IMMAGINI / nome), full_page=True)
+        pg.screenshot(path=str(IMMAGINI / nome), full_page=intera)
+
+
+def alle(pg, quando):
+    """Fissa l'orologio della pagina e le fa rileggere l'ora (come al ritorno in primo piano)."""
+    pg.clock.set_fixed_time(datetime.fromisoformat(quando))
+    pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
 
 
 with sync_playwright() as p:
@@ -98,6 +111,7 @@ with sync_playwright() as p:
     errori = []
     pg.on("pageerror", lambda e: errori.append(str(e)))
     pg.on("console", lambda m: errori.append(m.text) if m.type == "error" else None)
+    pg.clock.set_fixed_time(datetime.fromisoformat("2026-12-17T10:00:00+01:00"))
     pg.goto(URL)
     pg.get_by_test_id("kpi-vendite-valore").wait_for()
 
@@ -163,20 +177,89 @@ with sync_playwright() as p:
     pg.wait_for_timeout(200)
     controlla("suggerimento sulla barra", pg.locator(".suggerimento").filter(has_text="Milano Duomo").count() == 1)
 
-    # service worker e offline (fase 0: la pagina si apre, i dati arrivano offline con la fase 3)
+    # fase 3: service worker, dati senza rete
     pg.wait_for_function("navigator.serviceWorker.ready.then(()=>true)", timeout=10000)
     pg.reload()
     pg.get_by_test_id("kpi-vendite-valore").wait_for()
     controlla("service worker attivo e pagina controllata", pg.evaluate("!!navigator.serviceWorker.controller"))
-    chiavi = pg.evaluate("caches.keys().then(async ks=>{const c=await caches.open(ks[0]);return (await c.keys()).map(r=>new URL(r.url).pathname)})")
+    nomi = pg.evaluate("caches.keys()")
+    app = [n for n in nomi if n.startswith("kpi-in-tasca-")]
+    controlla("cache dell'app con versione e cache dei dati separata", len(app) == 1 and "__VERSIONE__" not in app[0] and "kpi-dati-v1" in nomi, str(nomi))
+    chiavi = pg.evaluate("n=>caches.open(n).then(c=>c.keys()).then(k=>k.map(r=>new URL(r.url).pathname))", app[0])
     controlla("copia locale di JavaScript e CSS", any(k.endswith(".js") for k in chiavi) and any(k.endswith(".css") for k in chiavi), f"{len(chiavi)} file")
+    controlla("con la rete: nessun avviso di copia", pg.get_by_test_id("avviso-copia").count() == 0)
     controlla("nessun errore in console (online)", not errori, str(errori))
+    in_linea = kpi(pg)
+
     ctx.set_offline(True)
     pg.reload()
-    pg.get_by_test_id("errore-dati").wait_for(timeout=8000)
-    controlla("offline: la pagina si apre e spiega che i dati mancano (fase 3: dati offline)", pg.get_by_test_id("avviso-sintetici").is_visible())
-    foto(pg, "04-telefono-offline-fase0.png")
+    pg.get_by_test_id("kpi-vendite-valore").wait_for(timeout=8000)
+    controlla("senza rete: la pagina si apre con i dati", kpi(pg) == in_linea, str(kpi(pg)))
+    controlla("senza rete: avviso «copia salvata»", pg.get_by_test_id("avviso-copia").is_visible())
+    controlla("senza rete: data dell'ultimo giorno visibile", testo(pg, "ultimo-giorno") == "15/12/2026")
+    pg.get_by_test_id("filtro-negozio").select_option("MI01")
+    controlla("senza rete: i filtri funzionano", kpi(pg) == attesi(lambda r: r["negozio_codice"] == "MI01", ult28), str(kpi(pg)))
+    pg.get_by_test_id("filtro-negozio").select_option("")
+    pg.get_by_test_id("aggiorna-dati").click()
+    pg.wait_for_timeout(400)
+    controlla("senza rete: «Aggiorna dati» non toglie i dati", kpi(pg) == in_linea and pg.get_by_test_id("avviso-copia").is_visible())
+    foto(pg, "04-telefono-senza-rete.png")
+    foto(pg, "gif-2.png", intera=False)
     ctx.set_offline(False)
+    pg.get_by_test_id("aggiorna-dati").click()
+    pg.get_by_test_id("avviso-copia").wait_for(state="detached", timeout=8000)
+    controlla("tornata la rete: l'avviso di copia sparisce", pg.get_by_test_id("avviso-copia").count() == 0)
+    foto(pg, "gif-1.png", intera=False)
+
+    # fase 3: età dei dati rispetto al ciclo delle 19:00
+    stato = lambda: pg.get_by_test_id("freschezza").get_attribute("data-stato")  # noqa: E731
+    controlla("17/12 ore 10:00: dati aggiornati", stato() == "aggiornati" and testo(pg, "freschezza").endswith("Dati aggiornati"), testo(pg, "freschezza"))
+    alle(pg, "2026-12-17T19:30:00+01:00")
+    controlla("17/12 ore 19:30: in ritardo di un giorno, attesi fino al 16/12", stato() == "in-ritardo" and testo(pg, "giorno-atteso") == "16/12/2026", testo(pg, "freschezza"))
+    alle(pg, "2026-12-25T12:00:00+01:00")
+    controlla("25/12: dati vecchi, mancano 8 giorni", stato() == "vecchi" and "mancano 8 giorni" in testo(pg, "freschezza"), testo(pg, "freschezza"))
+    foto(pg, "06-telefono-dati-vecchi.png")
+    foto(pg, "gif-3.png", intera=False)
+    alle(pg, "2026-12-17T10:00:00+01:00")
+
+    # fase 3: primo avvio senza dati (la rete non risponde e non c'è una copia)
+    nuovo = b.new_context(viewport={"width": 390, "height": 844}, locale="it-IT").new_page()
+    nuovo.route("**/data/snapshot.json", lambda r: r.abort())
+    nuovo.goto(URL)
+    nuovo.get_by_test_id("errore-dati").wait_for(timeout=8000)
+    controlla("primo avvio senza dati: messaggio chiaro", "Nessun dato salvato" in nuovo.get_by_test_id("errore-dati").inner_text())
+    foto(nuovo, "07-telefono-primo-avvio.png")
+    nuovo.unroute("**/data/snapshot.json")
+    nuovo.get_by_test_id("riprova").click()
+    nuovo.get_by_test_id("kpi-vendite-valore").wait_for(timeout=8000)
+    controlla("primo avvio: «Riprova» carica i dati", nuovo.get_by_test_id("errore-dati").count() == 0)
+    nuovo.context.close()
+
+    # fase 3: aggiornamento dell'app. Si pubblica una «versione 2» (pagina e service worker diversi).
+    radice = sito / "kpi-in-tasca"
+    pagina = (radice / "index.html").read_text(encoding="utf-8")
+    (radice / "index.html").write_text(pagina.replace("</head>", '<meta name="prova" content="v2"></head>'), encoding="utf-8")
+    sw = (radice / "sw.js").read_text(encoding="utf-8")
+    (radice / "sw.js").write_text(re.sub(r"const VERSIONE = '[^']+'", "const VERSIONE = 'provav2'", sw), encoding="utf-8")
+    controlla("prima dell'aggiornamento: nessun avviso", pg.get_by_test_id("nuova-versione").count() == 0)
+    pg.evaluate("navigator.serviceWorker.getRegistration().then(r=>r.update())")
+    pg.get_by_test_id("nuova-versione").wait_for(timeout=10000)
+    controlla("nuova versione: compare l'avviso, la pagina resta quella vecchia", pg.locator("meta[name=prova]").count() == 0 and kpi(pg) == in_linea)
+    foto(pg, "08-telefono-nuova-versione.png", intera=False)
+    with pg.expect_navigation(timeout=10000):
+        pg.get_by_test_id("applica-versione").click()
+    pg.get_by_test_id("kpi-vendite-valore").wait_for()
+    controlla("dopo «Aggiorna»: pagina ricaricata sulla versione 2", pg.locator("meta[name=prova]").count() == 1)
+    pg.wait_for_function("caches.keys().then(k=>k.filter(n=>n.startsWith('kpi-in-tasca-')).length===1)", timeout=8000)
+    nomi = pg.evaluate("caches.keys()")
+    controlla("cache vecchia dell'app cancellata, dati conservati", "kpi-in-tasca-provav2" in nomi and "kpi-dati-v1" in nomi and len(nomi) == 2, str(nomi))
+    controlla("dopo l'aggiornamento: nessun avviso residuo", pg.get_by_test_id("nuova-versione").count() == 0)
+    ctx.set_offline(True)
+    pg.reload()
+    pg.get_by_test_id("kpi-vendite-valore").wait_for(timeout=8000)
+    controlla("versione 2 senza rete: pagina e dati disponibili", pg.locator("meta[name=prova]").count() == 1 and kpi(pg) == in_linea)
+    ctx.set_offline(False)
+    controlla("nessun errore JavaScript nella pagina", not [e for e in errori if "Failed to load resource" not in e and "ERR_INTERNET_DISCONNECTED" not in e], str(errori))
 
     # schermo largo
     largo = b.new_context(viewport={"width": 1100, "height": 800}, locale="it-IT").new_page()
