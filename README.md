@@ -82,14 +82,15 @@ npm run build:pages    # build per GitHub Pages (base /kpi-in-tasca/)
 python e2e/verifica.py # prova nel browser della build (richiede playwright)
 ```
 
-Aggiornare i dati (richiede il database di retail-analytics in funzione):
+Aggiornare i dati pubblicati (richiede il database di retail-analytics in funzione):
 
 ```
-powershell -ExecutionPolicy Bypass -File .\export\esporta.ps1
-cd pipeline
-uv run genera_snapshot.py
-uv run pytest
+powershell -ExecutionPolicy Bypass -File .\aggiorna-dati.ps1
 ```
+
+Lo script esporta gli aggregati, genera lo snapshot e, solo se i dati sono cambiati, fa commit
+e push del file. Il sito non è collegato al database: i dati arrivano all'app quando viene
+pubblicato un nuovo snapshot. Con `-SenzaPush` si ferma prima di commit e push.
 
 I test usano una copia congelata dell'esportazione (`tests/fixtures`): restano validi anche
 dopo aver rigenerato i dati pubblicati.
