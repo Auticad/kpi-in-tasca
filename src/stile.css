@@ -1,0 +1,37 @@
+/* Colori dei grafici per ruolo: i negozi fisici in blu, il canale online in arancione. */
+:root {
+  --serie-negozi: #257de0;
+  --serie-online: #f47230;
+  --griglia: #e6e9ee;
+  --testo-assi: #5b6676;
+}
+body { background: #f6f8fb; }
+.barra-alta { background: #0b4a8f; color: #fff; padding: calc(env(safe-area-inset-top) + 0.75rem) 1rem 0.75rem; }
+.barra-alta h1 { font-size: 1.15rem; margin: 0; color: #fff; }
+.barra-alta .sottotitolo { font-size: 0.8rem; opacity: 0.85; }
+.contenuto { max-width: 960px; margin: 0 auto; padding: 0.75rem 0.75rem calc(env(safe-area-inset-bottom) + 1.5rem); }
+.stato-dati { font-size: 0.82rem; color: #48566a; margin-bottom: 0.75rem; }
+.filtri { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-bottom: 0.75rem; }
+.filtri .periodo { grid-column: 1 / -1; }
+.filtri label { font-size: 0.75rem; color: #48566a; margin-bottom: 0.15rem; display: block; }
+.filtri select, .filtri .btn { min-height: 44px; }
+.griglia-kpi { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-bottom: 0.75rem; }
+@media (max-width: 560px) { .griglia-kpi { grid-template-columns: 1fr; } }
+.kpi { background: #fff; border: 1px solid #e3e7ed; border-radius: 8px; padding: 0.7rem 0.85rem; }
+.kpi .etichetta { font-size: 0.78rem; color: #48566a; }
+.kpi .valore { font-size: 1.55rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; color: #182433; }
+.kpi .confronto { font-size: 0.8rem; color: #48566a; font-variant-numeric: tabular-nums; }
+.kpi .su { color: #1c7a3a; font-weight: 600; }
+.kpi .giu { color: #b3261e; font-weight: 600; }
+.riquadro { background: #fff; border: 1px solid #e3e7ed; border-radius: 8px; padding: 0.85rem 0.6rem 0.6rem; margin-bottom: 0.75rem; min-width: 0; }
+.riquadro h2 { font-size: 0.95rem; margin: 0 0.25rem 0.1rem; }
+.riquadro .nota { font-size: 0.78rem; color: #48566a; margin: 0 0.25rem 0.5rem; }
+.legenda { display: flex; gap: 1rem; font-size: 0.78rem; color: #48566a; margin: 0 0.25rem 0.35rem; }
+.legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 0.3rem; }
+.suggerimento { background: #fff; border: 1px solid #cfd6df; border-radius: 6px; padding: 0.4rem 0.6rem; font-size: 0.8rem; box-shadow: 0 2px 8px rgb(0 0 0 / 0.08); }
+.suggerimento b { font-variant-numeric: tabular-nums; }
+details.tabella summary { cursor: pointer; font-size: 0.85rem; padding: 0.5rem 0.25rem; min-height: 44px; display: flex; align-items: center; }
+.tabella .table { font-size: 0.8rem; font-variant-numeric: tabular-nums; margin: 0; }
+.tabella .scorri { overflow-x: auto; }
+.piede { font-size: 0.75rem; color: #5b6676; text-align: center; padding: 0.5rem 0 0; }
+.messaggio { max-width: 420px; margin: 3rem auto; text-align: center; padding: 0 1rem; }

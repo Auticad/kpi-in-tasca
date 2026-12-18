@@ -1,0 +1,12 @@
+node_modules/
+dist/
+# esportazioni dal database: restano sul PC (nel repository c'e' solo la copia congelata dei test)
+/data/
+# guide HTML di lavoro, fuori dal repository
+/guide/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.log
+.env
