@@ -3,7 +3,8 @@ name = "kpi-in-tasca-pipeline"
 version = "0.1.0"
 description = "Genera lo snapshot JSON della PWA dagli aggregati esportati da retail-analytics"
 requires-python = ">=3.11"
-dependencies = ["duckdb>=1.1", "pydantic>=2.7"]
+# tzdata: su Windows Python non ha un archivio dei fusi orari, serve per "Europe/Rome"
+dependencies = ["duckdb>=1.1", "pydantic>=2.7", "tzdata>=2024.1"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
