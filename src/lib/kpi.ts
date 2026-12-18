@@ -2,8 +2,8 @@
 import { dataDelGiorno, giorniTra, type Canale, type Snapshot } from './snapshot';
 
 export type FiltroCanale = 'TUTTI' | Canale;
-/** Ampiezza del periodo in giorni; null = tutto il periodo disponibile. */
-export type Ampiezza = 7 | 28 | null;
+/** Ampiezza del periodo in giorni (1 = solo l'ultimo giorno con dati); null = tutto il periodo disponibile. */
+export type Ampiezza = 1 | 7 | 28 | null;
 
 export interface Filtro {
   canale: FiltroCanale;
@@ -27,10 +27,18 @@ export interface Kpi {
   pezzi: number;
 }
 
-/** Periodo corrente (gli ultimi N giorni con dati) e periodo precedente di pari ampiezza, se esiste. */
+/**
+ * Periodo corrente (gli ultimi N giorni con dati) e periodo di confronto, se esiste.
+ * Con 7 e 28 giorni il confronto è il periodo precedente di pari ampiezza.
+ * Con un giorno solo il confronto è lo stesso giorno della settimana precedente: confrontare un
+ * giovedì con il mercoledì misurerebbe soprattutto la differenza tra i giorni della settimana.
+ */
 export function periodi(s: Snapshot, ampiezza: Ampiezza): { corrente: Intervallo; precedente: Intervallo | null } {
   const ultimo = giorniTra(s.primoGiorno, s.ultimoGiorno);
   if (ampiezza === null) return { corrente: { da: 0, a: ultimo }, precedente: null };
+  if (ampiezza === 1) {
+    return { corrente: { da: ultimo, a: ultimo }, precedente: ultimo - 7 >= 0 ? { da: ultimo - 7, a: ultimo - 7 } : null };
+  }
   const da = Math.max(0, ultimo - ampiezza + 1);
   const corrente = { da, a: ultimo };
   const precedente = da - ampiezza >= 0 ? { da: da - ampiezza, a: da - 1 } : null;

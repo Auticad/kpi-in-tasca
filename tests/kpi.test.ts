@@ -35,6 +35,22 @@ describe('periodi', () => {
     expect(dataDelGiorno(s.primoGiorno, p.corrente.a)).toBe('2026-12-15');
     expect(p.precedente).toEqual({ da: p.corrente.da - 7, a: p.corrente.da - 1 });
   });
+  it('ultimo giorno: confronto con lo stesso giorno della settimana prima', () => {
+    const p = periodi(s, 1);
+    expect(dataDelGiorno(s.primoGiorno, p.corrente.da)).toBe('2026-12-15');
+    expect(p.corrente.da).toBe(p.corrente.a);
+    expect(dataDelGiorno(s.primoGiorno, p.precedente!.da)).toBe('2026-12-08');
+    expect(p.precedente!.da).toBe(p.precedente!.a);
+    // i KPI di un giorno sono la somma delle 13 righe di quel giorno
+    const t = somma(s, 'TUTTI', null, p.corrente);
+    const righe = s.righe.filter((r) => r[0] === p.corrente.a);
+    expect(righe).toHaveLength(13);
+    expect(t.venditeCent).toBe(righe.reduce((a, r) => a + r[4], 0));
+  });
+  it('ultimo giorno senza una settimana di storia: nessun confronto', () => {
+    const corto: Snapshot = { ...s, ultimoGiorno: dataDelGiorno(s.primoGiorno, 5) };
+    expect(periodi(corto, 1).precedente).toBeNull();
+  });
   it('tutto il periodo non ha confronto', () => {
     expect(periodi(s, null).precedente).toBeNull();
     expect(tutto).toEqual({ da: 0, a: giorniTra(s.primoGiorno, s.ultimoGiorno) });

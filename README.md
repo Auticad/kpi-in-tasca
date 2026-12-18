@@ -57,7 +57,9 @@ non sommano a quei totali.
 | Scontrino medio | vendite / numero di scontrini |
 | UPT | pezzi / numero di scontrini |
 
-La variazione confronta il periodo scelto con il periodo precedente di pari durata.
+Periodi: ultimo giorno, 7 giorni, 28 giorni, tutto. La variazione confronta il periodo scelto con
+il periodo precedente di pari durata; per l'ultimo giorno il confronto è con lo stesso giorno
+della settimana precedente, per non misurare la differenza tra i giorni della settimana.
 
 <img src="docs/dashboard.png" alt="La dashboard su telefono: KPI, andamento giornaliero, vendite per negozio" width="300">
 
@@ -100,8 +102,8 @@ dopo aver rigenerato i dati pubblicati.
 | Livello | Che cosa controlla | Numero |
 |---|---|---|
 | Pipeline (pytest) | totali, periodo, righe duplicate o negative rifiutate, snapshot stabile | 9 test |
-| Logica (Vitest) | KPI, periodi, età dei dati, rete e copia salvata | 28 test |
-| Browser (Playwright, Chrome) | valori a schermo, filtri, 390 px, rete spenta, dati vecchi, primo avvio, aggiornamento | 47 controlli |
+| Logica (Vitest) | KPI, periodi, età dei dati, rete e copia salvata | 30 test |
+| Browser (Playwright, Chrome) | valori a schermo, filtri, 390 px, rete spenta, dati vecchi, primo avvio, aggiornamento | 53 controlli |
 
 ## Limiti
 

@@ -134,7 +134,18 @@ with sync_playwright() as p:
     controlla("variazione sul periodo precedente", d.endswith(delta(tutti, ult28, prec28) + " sul periodo precedente"), d)
     foto(pg, "01-telefono-28-giorni.png")
 
+    pg.get_by_test_id("periodo-1").click()
+    ieri, sett = {giorni[-1]}, {giorni[-8]}
+    controlla("ultimo giorno: KPI del solo 15/12", kpi(pg) == attesi(tutti, ieri), str(kpi(pg)))
+    d = testo(pg, "kpi-vendite-delta")
+    controlla("ultimo giorno: confronto con 7 giorni prima", d.endswith(delta(tutti, ieri, sett) + " su 7 giorni prima"), d)
+    controlla("ultimo giorno: note dei grafici", testo(pg, "nota-andamento").endswith("15/12/2026 e i sei giorni precedenti, per contesto") and testo(pg, "nota-negozi").startswith("il 15/12/2026"), testo(pg, "nota-andamento"))
+    controlla("ultimo giorno: punto evidenziato sul grafico", pg.get_by_test_id("punto-ultimo-giorno").count() == 1)
+    larghezze = pg.evaluate("[document.documentElement.scrollWidth, window.innerWidth]")
+    controlla("ultimo giorno: quattro pulsanti senza scorrimento orizzontale", larghezze[0] <= larghezze[1] and pg.evaluate("[...document.querySelectorAll('.filtri .btn-group .btn')].every(b=>b.scrollWidth<=b.clientWidth+1 && b.getBoundingClientRect().height<60)"), str(larghezze))
+    foto(pg, "09-telefono-ultimo-giorno.png")
     pg.get_by_test_id("periodo-7").click()
+    controlla("7 giorni: nessun punto evidenziato", pg.get_by_test_id("punto-ultimo-giorno").count() == 0)
     controlla("KPI a 7 giorni", kpi(pg) == attesi(tutti, ult7), str(kpi(pg)))
     pg.get_by_test_id("periodo-tutto").click()
     controlla("KPI su tutto il periodo = totali del database", kpi(pg) == attesi(tutti, set(giorni)) and kpi(pg)["vendite"] == "8.493.110 €", str(kpi(pg)))

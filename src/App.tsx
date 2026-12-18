@@ -11,6 +11,7 @@ import { dataDelGiorno, type Snapshot } from './lib/snapshot';
 
 const URL_DATI = `${import.meta.env.BASE_URL}data/snapshot.json`;
 const AMPIEZZE: { valore: Ampiezza; etichetta: string }[] = [
+  { valore: 1, etichetta: 'Ultimo giorno' },
   { valore: 7, etichetta: '7 giorni' },
   { valore: 28, etichetta: '28 giorni' },
   { valore: null, etichetta: 'Tutto' }
@@ -156,12 +157,15 @@ function Cruscotto({ s }: { s: Snapshot }) {
     const prima = precedente ? kpiDa(somma(s, canale, negozioValido, precedente)) : null;
     return {
       corrente, ora, prima,
-      serie: serieGiornaliera(s, canale, negozioValido, corrente),
+      // Un giorno solo non fa un andamento: il grafico mostra anche i sei giorni prima, per contesto.
+      serie: serieGiornaliera(s, canale, negozioValido, ampiezza === 1 ? { da: Math.max(0, corrente.a - 6), a: corrente.a } : corrente),
       classifica: perNegozio(s, canale, corrente)
     };
   }, [s, ampiezza, canale, negozioValido]);
 
-  const senzaConfronto = 'periodo precedente non disponibile';
+  const unGiorno = ampiezza === 1;
+  const senzaConfronto = unGiorno ? 'confronto non disponibile' : 'periodo precedente non disponibile';
+  const rispettoA = unGiorno ? 'su 7 giorni prima' : 'sul periodo precedente';
   const dal = fmtData(dataDelGiorno(s.primoGiorno, v.corrente.da));
   const al = fmtData(dataDelGiorno(s.primoGiorno, v.corrente.a));
   const soggetto = negozioValido
@@ -179,7 +183,7 @@ function Cruscotto({ s }: { s: Snapshot }) {
           <div className="btn-group w-100" role="group" aria-labelledby="et-periodo">
             {AMPIEZZE.map((a) => (
               <button key={a.etichetta} type="button" data-testid={`periodo-${a.valore ?? 'tutto'}`}
-                className={`btn ${ampiezza === a.valore ? 'btn-primary' : 'btn-outline-primary'}`}
+                className={`btn px-1 ${ampiezza === a.valore ? 'btn-primary' : 'btn-outline-primary'}`}
                 aria-pressed={ampiezza === a.valore} onClick={() => setAmpiezza(a.valore)}>
                 {a.etichetta}
               </button>
@@ -207,22 +211,24 @@ function Cruscotto({ s }: { s: Snapshot }) {
 
       <section className="griglia-kpi" aria-label="Indicatori del periodo">
         <Kpi id="vendite" etichetta="Vendite" valore={fmtEuro(v.ora.vendite)}
-          delta={variazione(v.ora.vendite, v.prima?.vendite)} senzaConfronto={senzaConfronto} />
+          delta={variazione(v.ora.vendite, v.prima?.vendite)} senzaConfronto={senzaConfronto} rispettoA={rispettoA} />
         <Kpi id="scontrino" etichetta="Scontrino medio" valore={fmtEuro2(v.ora.scontrinoMedio)}
-          delta={variazione(v.ora.scontrinoMedio, v.prima?.scontrinoMedio)} senzaConfronto={senzaConfronto} />
+          delta={variazione(v.ora.scontrinoMedio, v.prima?.scontrinoMedio)} senzaConfronto={senzaConfronto} rispettoA={rispettoA} />
         <Kpi id="upt" etichetta="UPT (pezzi per scontrino)" valore={fmtDec2(v.ora.upt)}
-          delta={variazione(v.ora.upt, v.prima?.upt)} senzaConfronto={senzaConfronto} />
+          delta={variazione(v.ora.upt, v.prima?.upt)} senzaConfronto={senzaConfronto} rispettoA={rispettoA} />
       </section>
 
       <section className="riquadro">
         <h2>Vendite giornaliere</h2>
-        <p className="nota" data-testid="nota-andamento">{soggetto} · dal {dal} al {al}</p>
-        <Andamento serie={v.serie} colore={coloreLinea} />
+        <p className="nota" data-testid="nota-andamento">
+          {soggetto} · {unGiorno ? `${al} e i sei giorni precedenti, per contesto` : `dal ${dal} al ${al}`}
+        </p>
+        <Andamento serie={v.serie} colore={coloreLinea} evidenziaUltimo={unGiorno} />
       </section>
 
       <section className="riquadro">
         <h2>Vendite per negozio</h2>
-        <p className="nota">dal {dal} al {al} · in ordine decrescente</p>
+        <p className="nota" data-testid="nota-negozi">{unGiorno ? `il ${al}` : `dal ${dal} al ${al}`} · in ordine decrescente</p>
         {canale === 'TUTTI' && (
           <div className="legenda" data-testid="legenda-canali">
             <span><i style={{ background: COLORE.STORE }} />Negozio</span>
