@@ -92,6 +92,7 @@ della settimana precedente, per non misurare la differenza tra i giorni della se
 | Età dei dati calcolata sull'ora di Roma e sul ciclo delle 19:00 | Un dato è «vecchio» rispetto a quando se ne aspetta uno nuovo: prima delle 19:00 il giorno precedente non è ancora stato caricato, e contarlo come mancante darebbe un falso allarme | La regola vale per questo ciclo di caricamento, non è una soglia universale |
 | Grafici caricati a parte, dopo l'avvio | Recharts e le sue dipendenze sono circa due terzi del JavaScript: tenerli fuori dal file iniziale lascia al telefono meno codice da leggere prima di mostrare i KPI. La richiesta parte subito, in parallelo a quella dei dati, e un segnaposto della stessa altezza evita spostamenti di pagina | Un file in più da tenere nella copia offline: l'elenco dei file generati lo scrive la build nel service worker, e un controllo del browser verifica che i grafici si disegnino a rete spenta |
 | Solo gli stili di Tabler che l'app usa | Il CSS completo pesa 790 kB (98 compressi) e blocca il disegno della pagina finché non è letto; nella build restano le regole che il codice può usare (circa 66 kB, 11 compressi) | Un nuovo componente di Tabler va scritto nel codice perché i suoi stili vengano tenuti; se una classe non è citata nel codice il suo stile non viene incluso e non compare alcun errore: dopo ogni modifica dell'interfaccia va controllata a vista |
+| Recharts mantenuto, pur con il suo peso | Linea, barre, assi e suggerimenti al tocco funzionano senza scrivere codice di disegno, e i controlli del browser verificano proprio gli elementi che la libreria produce | Recharts e le sue dipendenze sono circa due terzi del JavaScript: su un telefono simulato il Total Blocking Time resta tra 0,9 e 1,1 secondi (vedi «Qualità misurata») |
 
 ## Comandi
 
@@ -124,6 +125,29 @@ dopo aver rigenerato i dati pubblicati.
 | Logica (Vitest) | KPI, periodi, età dei dati, rete e copia salvata | 30 test |
 | Browser (Playwright, Chrome) | valori a schermo, filtri, 390 px, rete spenta, dati vecchi, primo avvio, aggiornamento | 53 controlli |
 
+## Qualità misurata
+
+Lighthouse in modalità mobile (telefono simulato, rete lenta, primo caricamento a freddo) sul sito
+pubblicato, il 19/12/2026, quattro prove dopo l'ultimo rilascio:
+
+| Categoria | Risultato |
+|---|---|
+| Prestazioni | 76–78 |
+| Accessibilità | 100 |
+| Best practice | 100 |
+| SEO | 100 |
+
+Metriche delle prestazioni: First Contentful Paint 0,8–0,9 s, Largest Contentful Paint 1,9–2,2 s,
+Speed Index 1,1–1,5 s, spostamenti di layout 0, **Total Blocking Time 890–1100 ms**.
+
+Il punto debole è l'ultimo valore: il codice dei grafici (Recharts, circa 124 kB compressi) gira subito
+dopo il primo disegno e blocca il telefono simulato per circa un secondo. Prima della separazione dei
+grafici dal file iniziale le prove davano 63 e 76, con FCP 1,3–1,4 s e LCP 3,2–3,5 s. Calcolando il punteggio
+con le costanti di Lighthouse, a parità delle altre metriche servirebbe un blocco sotto circa 580 ms per
+arrivare a 85 e sotto circa 400 ms per arrivare a 90: l'unica via sarebbe sostituire Recharts con grafici
+scritti nel progetto, scelta rimandata (vedi «Decisioni di progetto»). Dopo il primo caricamento l'app si
+apre dalla copia salvata nel telefono, senza rete.
+
 ## Limiti
 
 - Dati sintetici e molto omogenei tra i negozi: non se ne ricavano conclusioni di business.
@@ -131,6 +155,7 @@ dopo aver rigenerato i dati pubblicati.
   chiede di ricollegarsi una volta.
 - Nessuna notifica e nessuna sincronizzazione in background: i dati si aggiornano quando l'app
   viene aperta o con «Aggiorna dati».
+- Il manifest non contiene `screenshots`: Chrome offre l'installazione semplice, senza l'anteprima estesa.
 - File dell'applicazione: circa 211 kB compressi in tutto. All'avvio ne servono circa 87 (pagina, stili e codice
   dell'app); i grafici (Recharts, circa 124 kB) si scaricano a parte e restano salvati per l'uso offline.
 
