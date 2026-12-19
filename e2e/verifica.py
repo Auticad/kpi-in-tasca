@@ -104,6 +104,17 @@ def alle(pg, quando):
     pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
 
 
+def grafici_pronti(pg, attesa=8000):
+    """I grafici si caricano in differita: compaiono poco dopo i KPI. Si attende che siano disegnati
+    prima di contarli o fotografarli; ritorna False se non arrivano entro l'attesa."""
+    try:
+        pg.locator("[data-testid=grafico-andamento] .recharts-line-curve").wait_for(timeout=attesa)
+        pg.locator("[data-testid=grafico-negozi] .recharts-bar-rectangle").first.wait_for(timeout=attesa)
+        return True
+    except Exception:
+        return False
+
+
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
     ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, has_touch=True, locale="it-IT")
@@ -114,6 +125,7 @@ with sync_playwright() as p:
     pg.clock.set_fixed_time(datetime.fromisoformat("2026-12-17T10:00:00+01:00"))
     pg.goto(URL)
     pg.get_by_test_id("kpi-vendite-valore").wait_for()
+    controlla("grafici caricati in differita: compaiono dopo i KPI", grafici_pronti(pg))
 
     # fase 0: scheletro PWA
     man = pg.evaluate("fetch(document.querySelector('link[rel=manifest]').href).then(r=>r.json())")
@@ -192,12 +204,14 @@ with sync_playwright() as p:
     pg.wait_for_function("navigator.serviceWorker.ready.then(()=>true)", timeout=10000)
     pg.reload()
     pg.get_by_test_id("kpi-vendite-valore").wait_for()
+    grafici_pronti(pg)
     controlla("service worker attivo e pagina controllata", pg.evaluate("!!navigator.serviceWorker.controller"))
     nomi = pg.evaluate("caches.keys()")
     app = [n for n in nomi if n.startswith("kpi-in-tasca-")]
     controlla("cache dell'app con versione e cache dei dati separata", len(app) == 1 and "__VERSIONE__" not in app[0] and "kpi-dati-v1" in nomi, str(nomi))
     chiavi = pg.evaluate("n=>caches.open(n).then(c=>c.keys()).then(k=>k.map(r=>new URL(r.url).pathname))", app[0])
     controlla("copia locale di JavaScript e CSS", any(k.endswith(".js") for k in chiavi) and any(k.endswith(".css") for k in chiavi), f"{len(chiavi)} file")
+    controlla("copia locale del file dei grafici (caricato in differita)", any("/grafici-" in k for k in chiavi), str(chiavi))
     controlla("con la rete: nessun avviso di copia", pg.get_by_test_id("avviso-copia").count() == 0)
     controlla("nessun errore in console (online)", not errori, str(errori))
     in_linea = kpi(pg)
@@ -205,6 +219,7 @@ with sync_playwright() as p:
     ctx.set_offline(True)
     pg.reload()
     pg.get_by_test_id("kpi-vendite-valore").wait_for(timeout=8000)
+    controlla("senza rete: i grafici si disegnano dalla copia locale", grafici_pronti(pg))
     controlla("senza rete: la pagina si apre con i dati", kpi(pg) == in_linea, str(kpi(pg)))
     controlla("senza rete: avviso «copia salvata»", pg.get_by_test_id("avviso-copia").is_visible())
     controlla("senza rete: data dell'ultimo giorno visibile", testo(pg, "ultimo-giorno") == "15/12/2026")
@@ -260,6 +275,7 @@ with sync_playwright() as p:
     with pg.expect_navigation(timeout=10000):
         pg.get_by_test_id("applica-versione").click()
     pg.get_by_test_id("kpi-vendite-valore").wait_for()
+    grafici_pronti(pg)
     controlla("dopo «Aggiorna»: pagina ricaricata sulla versione 2", pg.locator("meta[name=prova]").count() == 1)
     pg.wait_for_function("caches.keys().then(k=>k.filter(n=>n.startsWith('kpi-in-tasca-')).length===1)", timeout=8000)
     nomi = pg.evaluate("caches.keys()")
@@ -268,6 +284,7 @@ with sync_playwright() as p:
     ctx.set_offline(True)
     pg.reload()
     pg.get_by_test_id("kpi-vendite-valore").wait_for(timeout=8000)
+    controlla("versione 2 senza rete: i grafici si disegnano dalla copia locale", grafici_pronti(pg))
     controlla("versione 2 senza rete: pagina e dati disponibili", pg.locator("meta[name=prova]").count() == 1 and kpi(pg) == in_linea)
     ctx.set_offline(False)
     controlla("nessun errore JavaScript nella pagina", not [e for e in errori if "Failed to load resource" not in e and "ERR_INTERNET_DISCONNECTED" not in e], str(errori))
@@ -276,6 +293,7 @@ with sync_playwright() as p:
     largo = b.new_context(viewport={"width": 1100, "height": 800}, locale="it-IT").new_page()
     largo.goto(URL)
     largo.get_by_test_id("kpi-vendite-valore").wait_for()
+    grafici_pronti(largo)
     colonne = largo.evaluate("getComputedStyle(document.querySelector('.griglia-kpi')).gridTemplateColumns.split(' ').length")
     controlla("schermo largo: KPI su tre colonne", colonne == 3, str(colonne))
     foto(largo, "05-schermo-largo.png")

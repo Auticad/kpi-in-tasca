@@ -1,13 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Andamento } from './components/Andamento';
+import { lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { ALTEZZA_ANDAMENTO, altezzaClassifica, COLORE } from './components/comuni';
+import { Differito } from './components/Differito';
 import { Kpi } from './components/Kpi';
-import { COLORE, PerNegozio, TabellaNegozi } from './components/PerNegozio';
+import { TabellaNegozi } from './components/TabellaNegozi';
 import { fmtData, fmtDataOra, fmtDec2, fmtEuro, fmtEuro2 } from './lib/formato';
 import { kpiDa, perNegozio, periodi, serieGiornaliera, somma, variazione, type Ampiezza, type FiltroCanale } from './lib/kpi';
 import { applicaNuovaVersione, suNuovaVersione } from './lib/aggiornamento';
 import { NessunDato, ottieniSnapshot, type Provenienza } from './lib/dati';
 import { freschezza } from './lib/freschezza';
 import { dataDelGiorno, type Snapshot } from './lib/snapshot';
+
+// I grafici (Recharts) si scaricano a parte. La richiesta parte subito, in parallelo a quella dei dati:
+// così quando i dati arrivano il file dei grafici è già in viaggio, o già arrivato.
+const caricaGrafici = () => import('./components/grafici');
+const Andamento = lazy(() => caricaGrafici().then((m) => ({ default: m.Andamento })));
+const PerNegozio = lazy(() => caricaGrafici().then((m) => ({ default: m.PerNegozio })));
+void caricaGrafici().catch(() => undefined); // un eventuale errore lo gestisce Differito al momento del disegno
 
 const URL_DATI = `${import.meta.env.BASE_URL}data/snapshot.json`;
 const AMPIEZZE: { valore: Ampiezza; etichetta: string }[] = [
@@ -223,7 +231,9 @@ function Cruscotto({ s }: { s: Snapshot }) {
         <p className="nota" data-testid="nota-andamento">
           {soggetto} · {unGiorno ? `${al} e i sei giorni precedenti, per contesto` : `dal ${dal} al ${al}`}
         </p>
-        <Andamento serie={v.serie} colore={coloreLinea} evidenziaUltimo={unGiorno} />
+        <Differito altezza={ALTEZZA_ANDAMENTO}>
+          <Andamento serie={v.serie} colore={coloreLinea} evidenziaUltimo={unGiorno} />
+        </Differito>
       </section>
 
       <section className="riquadro">
@@ -235,7 +245,9 @@ function Cruscotto({ s }: { s: Snapshot }) {
             <span><i style={{ background: COLORE.ONLINE }} />Online</span>
           </div>
         )}
-        <PerNegozio righe={v.classifica} evidenziato={negozioValido} />
+        <Differito altezza={altezzaClassifica(v.classifica.length)}>
+          <PerNegozio righe={v.classifica} evidenziato={negozioValido} />
+        </Differito>
         <TabellaNegozi righe={v.classifica} />
       </section>
 

@@ -9,16 +9,21 @@ const VERSIONE = '__VERSIONE__';
 const PREFISSO = 'kpi-in-tasca-';
 const CACHE = PREFISSO + VERSIONE;
 const SHELL = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+// Elenco dei file JavaScript e CSS generati dalla build, scritto qui dalla build stessa. Serve perché alcuni
+// (i grafici, caricati in differita) non sono citati nella pagina principale e il solo elenco ricavato da lì li perderebbe.
+const GENERATI = JSON.parse('__ASSET__');
 
-// All'installazione si salvano anche i file generati dalla build (JavaScript e CSS con nome a codice),
-// letti dalla pagina principale: senza questo, il primo caricamento non sarebbe disponibile offline.
+// All'installazione si salvano anche i file generati dalla build (JavaScript e CSS con nome a codice):
+// quelli citati dalla pagina principale e quelli dell'elenco GENERATI. Senza questo, il primo caricamento
+// non sarebbe disponibile offline.
 async function precache() {
   const c = await caches.open(CACHE);
   await c.addAll(SHELL);
   const base = new URL('./', self.location).href;
   const html = await (await fetch(base, { cache: 'reload' })).text();
   const urls = [...html.matchAll(/(?:src|href)="([^"]*assets\/[^"]+)"/g)].map((m) => new URL(m[1], base).href);
-  await c.addAll([...new Set(urls)]);
+  const tutti = [...urls, ...GENERATI.map((f) => new URL(f, base).href)];
+  await c.addAll([...new Set(tutti)]);
 }
 
 // Nessun skipWaiting automatico: una versione nuova aspetta il consenso dato dalla pagina.

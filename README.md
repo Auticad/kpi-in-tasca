@@ -90,6 +90,8 @@ della settimana precedente, per non misurare la differenza tra i giorni della se
 | Dati in una cache separata da quella del codice | Un aggiornamento dell'app elimina le cache delle versioni precedenti, mai la copia dei dati: il service worker non intercetta `data/` | Due cache da tenere distinte e due punti da testare |
 | Nuova versione dell'app solo con il consenso di chi la usa | Una pagina aperta non si trova con file in parte vecchi e in parte nuovi | Serve un tocco su «Aggiorna» prima che la versione nuova sia attiva |
 | Età dei dati calcolata sull'ora di Roma e sul ciclo delle 19:00 | Un dato è «vecchio» rispetto a quando se ne aspetta uno nuovo: prima delle 19:00 il giorno precedente non è ancora stato caricato, e contarlo come mancante darebbe un falso allarme | La regola vale per questo ciclo di caricamento, non è una soglia universale |
+| Grafici caricati a parte, dopo l'avvio | Recharts e le sue dipendenze sono circa due terzi del JavaScript: tenerli fuori dal file iniziale lascia al telefono meno codice da leggere prima di mostrare i KPI. La richiesta parte subito, in parallelo a quella dei dati, e un segnaposto della stessa altezza evita spostamenti di pagina | Un file in più da tenere nella copia offline: l'elenco dei file generati lo scrive la build nel service worker, e un controllo del browser verifica che i grafici si disegnino a rete spenta |
+| Solo gli stili di Tabler che l'app usa | Il CSS completo pesa 790 kB (98 compressi) e blocca il disegno della pagina finché non è letto; nella build restano le regole che il codice può usare (circa 66 kB, 11 compressi) | Un nuovo componente di Tabler va scritto nel codice perché i suoi stili vengano tenuti; se una classe non è citata nel codice il suo stile non viene incluso e non compare alcun errore: dopo ogni modifica dell'interfaccia va controllata a vista |
 
 ## Comandi
 
@@ -129,13 +131,14 @@ dopo aver rigenerato i dati pubblicati.
   chiede di ricollegarsi una volta.
 - Nessuna notifica e nessuna sincronizzazione in background: i dati si aggiornano quando l'app
   viene aperta o con «Aggiorna dati».
-- File dell'applicazione: circa 295 kB compressi (Tabler e Recharts per intero).
+- File dell'applicazione: circa 211 kB compressi in tutto. All'avvio ne servono circa 87 (pagina, stili e codice
+  dell'app); i grafici (Recharts, circa 124 kB) si scaricano a parte e restano salvati per l'uso offline.
 
 ## Struttura
 
 ```
 src/lib/        snapshot, kpi, formato, freschezza, dati, aggiornamento
-src/components/ Kpi, Andamento, PerNegozio
+src/components/ Kpi, Andamento, PerNegozio, TabellaNegozi, Differito (grafici caricati in differita)
 public/         manifest, service worker, icone, data/snapshot.json
 pipeline/       genera_snapshot.py e test
 export/         script e query di esportazione

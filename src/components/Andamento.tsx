@@ -1,6 +1,7 @@
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fmtCompatto, fmtData, fmtDataBreve, fmtEuro } from '../lib/formato';
 import type { PuntoGiornaliero } from '../lib/kpi';
+import { ALTEZZA_ANDAMENTO } from './comuni';
 
 function Suggerimento({ active, payload }: { active?: boolean; payload?: { payload: PuntoGiornaliero }[] }) {
   if (!active || !payload?.length) return null;
@@ -22,7 +23,7 @@ interface Props {
 
 export function Andamento({ serie, colore, evidenziaUltimo = false }: Props) {
   return (
-    <div data-testid="grafico-andamento" style={{ width: '100%', height: 220 }}>
+    <div data-testid="grafico-andamento" style={{ width: '100%', height: ALTEZZA_ANDAMENTO }}>
       <ResponsiveContainer>
         <LineChart data={serie} margin={{ top: 8, right: 18, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="var(--griglia)" vertical={false} />
