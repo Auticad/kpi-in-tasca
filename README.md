@@ -1,7 +1,7 @@
 # KPI in tasca
 
 > **Esercizio didattico.** Dashboard vendite per negozio, installabile sul telefono come PWA e
-> consultabile senza rete. I dati sono **sintetici** (generati dal progetto retail-analytics) e gli
+> consultabile senza rete. I dati sono **sintetici** (generati dal progetto [retail-analytics-omnichannel](https://github.com/Auticad/retail-analytics-omnichannel)) e gli
 > importi sono al netto di IVA: i numeri non descrivono un'azienda reale. Il valore dell'esercizio
 > sta nel percorso del dato, nella gestione della copia locale e nelle verifiche, non nelle
 > conclusioni di business.
@@ -12,12 +12,17 @@ to the real load cycle, update prompt, automated offline tests. Synthetic data o
 
 **Demo:** https://auticad.github.io/kpi-in-tasca/
 
+**Risultato:** una dashboard che si apre anche senza rete, dichiara da dove arrivano i dati e quanto sono vecchi, e rifiuta uno snapshot i cui totali non tornano.
+
+**Avvio in un comando:** `npm install && npm run dev` (poi http://localhost:5174).
+
 <p>
   <img src="docs/stati-dei-dati.gif" alt="Tre stati: dati aggiornati, copia salvata senza rete, dati vecchi" width="260">
   <img src="docs/nuova-versione.png" alt="Avviso di nuova versione" width="260">
 </p>
 
-La demo pubblica mostra un'esportazione fissa: l'avviso «Dati vecchi» che vedrai è il
+La demo mostra l'ultima esportazione pubblicata. I dati cambiano solo quando viene lanciato
+`aggiorna-dati.ps1`: se non lo è stato da qualche giorno, l'avviso «Dati vecchi» è il
 comportamento atteso, non un errore.
 
 ## Che cosa dimostra
@@ -33,7 +38,7 @@ comportamento atteso, non un errore.
 ## Percorso del dato
 
 ```
-MySQL (retail-analytics)  ->  export/esporta.ps1  ->  data/aggregati_negozio_giorno.tsv
+MySQL (retail-analytics-omnichannel)  ->  export/esporta.ps1  ->  data/aggregati_negozio_giorno.tsv
         ->  pipeline/genera_snapshot.py (DuckDB, Pydantic)  ->  public/data/snapshot.json  ->  PWA
 ```
 
@@ -73,6 +78,18 @@ della settimana precedente, per non misurare la differenza tra i giorni della se
 - **Età dei dati**: prima delle 19:00 (ora di Roma) l'ultimo giorno atteso è l'altro ieri, dalle
   19:00 è ieri. Zero giorni mancanti: «aggiornati»; uno: «in ritardo»; due o più: «vecchi».
   La regola vale per il ciclo di questi dati, non è una soglia universale.
+
+## Decisioni di progetto
+
+| Decisione | Perché | Compromesso |
+|---|---|---|
+| Snapshot JSON pubblicato, nessun collegamento al database | Il sito sta su GitHub Pages e non può raggiungere un database che gira su un PC; uno snapshot statico si verifica e si apre anche senza rete | I dati cambiano solo quando si pubblica un nuovo snapshot (`aggiorna-dati.ps1`) |
+| Vendite in centesimi, come interi | Le somme fatte dal browser restano esatte, senza errori di arrotondamento dei decimali | La conversione in euro avviene solo al momento di mostrare il valore |
+| Totali di controllo dentro lo snapshot | Un file troncato o alterato non deve produrre numeri plausibili ma sbagliati | La pagina scarta il file e ripiega sull'ultima copia valida |
+| Prima la rete, poi la copia salvata, con attesa massima di 6 secondi | Su una rete lenta l'app non resta appesa, e senza rete mostra l'ultimo dato visto | Il dato può essere vecchio: per questo la pagina dichiara sempre se arriva dalla rete o dalla copia |
+| Dati in una cache separata da quella del codice | Un aggiornamento dell'app elimina le cache delle versioni precedenti, mai la copia dei dati: il service worker non intercetta `data/` | Due cache da tenere distinte e due punti da testare |
+| Nuova versione dell'app solo con il consenso di chi la usa | Una pagina aperta non si trova con file in parte vecchi e in parte nuovi | Serve un tocco su «Aggiorna» prima che la versione nuova sia attiva |
+| Età dei dati calcolata sull'ora di Roma e sul ciclo delle 19:00 | Un dato è «vecchio» rispetto a quando se ne aspetta uno nuovo: prima delle 19:00 il giorno precedente non è ancora stato caricato, e contarlo come mancante darebbe un falso allarme | La regola vale per questo ciclo di caricamento, non è una soglia universale |
 
 ## Comandi
 
