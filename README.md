@@ -123,7 +123,7 @@ dopo aver rigenerato i dati pubblicati.
 |---|---|---|
 | Pipeline (pytest) | totali, periodo, righe duplicate o negative rifiutate, snapshot stabile | 9 test |
 | Logica (Vitest) | KPI, periodi, età dei dati, rete e copia salvata | 30 test |
-| Browser (Playwright, Chrome) | valori a schermo, filtri, 390 px, rete spenta, dati vecchi, primo avvio, aggiornamento | 53 controlli |
+| Browser (Playwright, Chrome) | valori a schermo, filtri, 390 px, rete spenta, dati vecchi, primo avvio, aggiornamento | 57 controlli |
 
 ## Qualità misurata
 
